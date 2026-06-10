@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FaceID</title>
+<script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+:root{--bg:#0a0a0f;--surface:#12121a;--surface2:#1a1a28;--accent:#6c63ff;--accent2:#ff6584;--green:#00e5a0;--text:#e8e8f0;--text2:#8888aa;--border:#2a2a3f}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:'Space Grotesk',sans-serif;min-height:100vh;overflow-x:hidden}
+.header{display:flex;align-items:center;justify-content:space-between;padding:16px 24px;border-bottom:1px solid var(--border);background:var(--surface)}
+.logo{font-family:'Space Mono',monospace;font-size:18px;font-weight:700;color:var(--accent);letter-spacing:2px}
+.logo span{color:var(--accent2)}
+.status-dot{width:8px;height:8px;border-radius:50%;background:var(--text2);display:inline-block;margin-right:8px;transition:background .3s}
+.status-dot.active{background:var(--green);box-shadow:0 0 8px var(--green)}
+.status-text{font-size:12px;color:var(--text2);font-family:'Space Mono',monospace}
+.tabs{display:flex;background:var(--surface);border-bottom:1px solid var(--border)}
+.tab{flex:1;padding:14px;text-align:center;cursor:pointer;font-size:13px;font-weight:500;color:var(--text2);border-bottom:2px solid transparent;transition:all .2s}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent);background:rgba(108,99,255,.05)}
+.screen{display:none;padding:20px}.screen.active{display:block}
+.camera-container{position:relative;width:100%;max-width:480px;margin:0 auto 20px;border-radius:16px;overflow:hidden;border:1px solid var(--border);background:#000;aspect-ratio:4/3}
+#video{width:100%;height:100%;object-fit:cover;display:block}
+#canvas{position:absolute;top:0;left:0;width:100%;height:100%}
+.scan-line{position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:scanDown 2s linear infinite;opacity:0;pointer-events:none}
+.scan-line.active{opacity:1}
+@keyframes scanDown{0%{top:0%}100%{top:100%}}
+.corner{position:absolute;width:20px;height:20px;pointer-events:none}
+.corner.tl{top:12px;left:12px;border-top:2px solid var(--accent);border-left:2px solid var(--accent)}
+.corner.tr{top:12px;right:12px;border-top:2px solid var(--accent);border-right:2px solid var(--accent)}
+.corner.bl{bottom:12px;left:12px;border-bottom:2px solid var(--accent);border-left:2px solid var(--accent)}
+.corner.br{bottom:12px;right:12px;border-bottom:2px solid var(--accent);border-right:2px solid var(--accent)}
+.result-banner{position:absolute;bottom:0;left:0;right:0;padding:12px 16px;background:rgba(0,0,0,.75);backdrop-filter:blur(8px);text-align:center;font-family:'Space Mono',monospace;font-size:15px;font-weight:700;letter-spacing:1px;transition:all .3s;opacity:0}
+.result-banner.show{opacity:1}
+.result-banner.known{color:var(--green);border-top:1px solid var(--green)}
+.result-banner.unknown{color:var(--accent2);border-top:1px solid var(--accent2)}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:10px;border:none;cursor:pointer;font-family:'Space Grotesk',sans-serif;font-size:14px;font-weight:600;transition:all .2s}
+.btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{background:#7b73ff;transform:translateY(-1px)}
+.btn-danger{background:rgba(255,101,132,.15);color:var(--accent2);border:1px solid var(--accent2)}
+.btn-ghost{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none!important}
+.btn-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}
+.loading-box{text-align:center;padding:40px 20px;color:var(--text2)}
+.spinner{width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 16px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.progress-bar-wrap{width:100%;background:var(--border);border-radius:99px;height:6px;margin:12px auto 0;max-width:240px;overflow:hidden}
+.progress-bar{height:100%;background:var(--accent);border-radius:99px;width:0%;transition:width .4s}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;margin-bottom:16px}
+.card-title{font-size:13px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:16px}
+.input-group{margin-bottom:14px}
+.input-label{display:block;font-size:12px;color:var(--text2);margin-bottom:6px;font-weight:500}
+input[type=text]{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-family:'Space Grotesk',sans-serif;font-size:14px;outline:none;transition:border-color .2s}
+input[type=text]:focus{border-color:var(--accent)}
+input[type=file]{display:none}
+.upload-area{border:2px dashed var(--border);border-radius:12px;padding:24px;text-align:center;cursor:pointer;transition:all .2s;background:var(--surface2)}
+.upload-area:hover{border-color:var(--accent);background:rgba(108,99,255,.05)}
+.upload-area.has-image{border-color:var(--green);border-style:solid}
+.upload-icon{font-size:28px;margin-bottom:8px}
+.upload-text{font-size:13px;color:var(--text2)}
+.upload-text strong{color:var(--accent)}
+#preview-img{width:80px;height:80px;border-radius:50%;object-fit:cover;margin:0 auto 8px;display:none;border:2px solid var(--green)}
+.people-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-top:8px}
+.person-card{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:14px;text-align:center;position:relative}
+.person-avatar{width:60px;height:60px;border-radius:50%;object-fit:cover;margin:0 auto 8px;display:block;border:2px solid var(--accent)}
+.person-name{font-size:13px;font-weight:600;color:var(--text);word-break:break-word}
+.person-delete{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:rgba(255,101,132,.15);border:none;color:var(--accent2);cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center}
+.empty-state{text-align:center;padding:32px 20px;color:var(--text2)}
+.empty-icon{font-size:36px;margin-bottom:10px}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(100px);background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:12px 20px;font-size:13px;font-weight:500;transition:transform .3s cubic-bezier(.34,1.56,.64,1);z-index:999;white-space:nowrap}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.toast.success{border-color:var(--green);color:var(--green)}
+.toast.error{border-color:var(--accent2);color:var(--accent2)}
+.toast.info{border-color:var(--accent);color:var(--accent)}
+.stats-bar{display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+.stat-chip{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 14px;font-size:12px;color:var(--text2);font-family:'Space Mono',monospace}
+.stat-chip strong{color:var(--accent)}
+.voice-toggle{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;margin-bottom:16px;cursor:pointer;user-select:none}
+.toggle-switch{width:36px;height:20px;background:var(--border);border-radius:10px;position:relative;transition:background .2s;flex-shrink:0}
+.toggle-switch.on{background:var(--accent)}
+.toggle-switch::after{content:'';position:absolute;width:14px;height:14px;background:#fff;border-radius:50%;top:3px;left:3px;transition:left .2s}
+.toggle-switch.on::after{left:19px}
+.voice-label{font-size:13px;color:var(--text);font-weight:500}
+select{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-family:'Space Grotesk',sans-serif;font-size:13px;outline:none;width:100%;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="logo">FACE<span>ID</span></div>
+  <div><span class="status-dot" id="statusDot"></span><span class="status-text" id="statusText">LOADING...</span></div>
+</div>
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('recognize')">🔍 Recognize</div>
+  <div class="tab" onclick="switchTab('add')">➕ Add Person</div>
+  <div class="tab" onclick="switchTab('people')">👥 People</div>
+</div>
+
+<div class="screen active" id="screen-recognize">
+  <div id="loadingBox" class="loading-box">
+    <div class="spinner"></div>
+    <div style="font-size:14px" id="loadMsg">AI Models Load Ho Rahe Hain...</div>
+    <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar"></div></div>
+    <div style="font-size:11px;color:var(--text2);margin-top:10px;font-family:'Space Mono'" id="loadStep">Shuru ho raha hai...</div>
+  </div>
+  <div id="recognizeContent" style="display:none">
+    <div class="stats-bar">
+      <div class="stat-chip">👥 <strong id="dbCount">0</strong> Log</div>
+      <div class="stat-chip" id="modeChip">💾 Ready</div>
+    </div>
+    <label class="input-label" style="margin-bottom:6px">📷 Camera Select Karo</label>
+    <select id="cameraSelect" onchange="switchCamera()"><option>Camera load ho raha hai...</option></select>
+    <div class="camera-container">
+      <video id="video" autoplay muted playsinline></video>
+      <canvas id="canvas"></canvas>
+      <div class="scan-line" id="scanLine"></div>
+      <div class="corner tl"></div><div class="corner tr"></div>
+      <div class="corner bl"></div><div class="corner br"></div>
+      <div class="result-banner" id="resultBanner">—</div>
+    </div>
+    <div class="voice-toggle" onclick="toggleVoice()">
+      <div class="toggle-switch on" id="voiceToggle"></div>
+      <span class="voice-label" id="voiceLabel">🔊 Naam Bolega (Voice ON)</span>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="startBtn" onclick="startRecognition()">▶ Start Camera</button>
+      <button class="btn btn-ghost" id="stopBtn" onclick="stopRecognition()" disabled>⏹ Stop</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="screen-add">
+  <div class="card">
+    <div class="card-title">Naya Insaan Add Karo</div>
+    <div class="input-group">
+      <label class="input-label">👤 Naam</label>
+      <input type="text" id="personName" placeholder="Jaise: Manmohan, Priya..."/>
+    </div>
+    <div class="input-group">
+      <label class="input-label">📸 Photo Upload Karo (2-5 photos best hai)</label>
+      <div class="upload-area" id="uploadArea" onclick="document.getElementById('photoInput').click()">
+        <img id="preview-img" src="" alt="">
+        <div class="upload-icon">📁</div>
+        <div class="upload-text">Tap karo photo select karne ke liye<br><strong>JPG / PNG</strong> supported</div>
+      </div>
+      <input type="file" id="photoInput" accept="image/*" multiple onchange="previewPhoto(this)">
+    </div>
+    <button class="btn btn-primary" onclick="addPerson()" style="width:100%">✅ Save Karo</button>
+  </div>
+  <div class="card" style="background:rgba(108,99,255,.05);border-color:rgba(108,99,255,.3)">
+    <div class="card-title" style="color:var(--accent)">💡 Tips</div>
+    <div style="font-size:13px;color:var(--text2);line-height:1.9">
+      • Seedha chehra dikhaao photo mein<br>
+      • Acchi roshni mein photo lo<br>
+      • 2-3 alag angle se photos do<br>
+      • Glasses ke saath aur bina dono upload karo
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="screen-people">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+    <div style="font-size:15px;font-weight:600">Saved People</div>
+    <button class="btn btn-danger" onclick="clearAll()" style="padding:8px 14px;font-size:12px">🗑 Sab Delete</button>
+  </div>
+  <div class="people-grid" id="peopleGrid"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DB_KEY='faceid_people_v2';
+let faceMatcher=null,videoStream=null,recognitionInterval=null;
+let modelsLoaded=false,voiceEnabled=true;
+let lastSpoken='',lastSpokenTime=0,people=[];
+
+function switchTab(tab){
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',['recognize','add','people'][i]===tab));
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-'+tab).classList.add('active');
+  if(tab==='people')renderPeople();
+}
+function showToast(msg,type='info'){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.className=`toast ${type} show`;
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+function setProgress(pct,step){
+  document.getElementById('progressBar').style.width=pct+'%';
+  document.getElementById('loadStep').textContent=step;
+}
+
+async function loadModels(){
+  const LOCAL='./models';
+  const CDN='https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/weights';
+  setProgress(10,'Models dhundh raha hoon...');
+  let modelUrl=CDN,mode='🌐 Online';
+  try{
+    const r=await fetch(LOCAL+'/tiny_face_detector_model-weights_manifest.json');
+    if(r.ok){modelUrl=LOCAL;mode='💾 Offline';}
+  }catch(e){}
+  setProgress(20,modelUrl===LOCAL?'Local models mile!':'Internet se load ho raha hai...');
+  try{
+    setProgress(35,'Face detector...');
+    await faceapi.nets.tinyFaceDetector.loadFromUri(modelUrl);
+    setProgress(60,'Landmark model...');
+    await faceapi.nets.faceLandmark68TinyNet.loadFromUri(modelUrl);
+    setProgress(85,'Recognition model...');
+    await faceapi.nets.faceRecognitionNet.loadFromUri(modelUrl);
+    setProgress(100,'Sab ready!');
+    setTimeout(()=>{
+      modelsLoaded=true;
+      document.getElementById('loadingBox').style.display='none';
+      document.getElementById('recognizeContent').style.display='block';
+      document.getElementById('statusDot').classList.add('active');
+      document.getElementById('statusText').textContent='READY';
+      document.getElementById('modeChip').textContent=mode;
+      loadCameras();loadPeopleFromStorage();
+      showToast('✅ Ready hai!','success');
+    },400);
+  }catch(e){
+    document.getElementById('loadMsg').textContent='❌ Models load nahi hue';
+    document.getElementById('progressBar').style.background='var(--accent2)';
+    document.getElementById('loadStep').innerHTML=
+      'models/ folder sahi jagah rakho ya internet connect karo<br><br>'+
+      '<button onclick="loadModels()" style="background:var(--accent);color:#fff;border:none;padding:10px 20px;border-radius:8px;cursor:pointer;font-size:13px;margin-top:8px">🔄 Dobara Try Karo</button>';
+  }
+}
+
+async function loadCameras(){
+  try{
+    await navigator.mediaDevices.getUserMedia({video:true});
+    const devices=await navigator.mediaDevices.enumerateDevices();
+    const vids=devices.filter(d=>d.kind==='videoinput');
+    const sel=document.getElementById('cameraSelect');
+    sel.innerHTML=vids.map((d,i)=>`<option value="${d.deviceId}">${d.label||(i===0?'Front Camera':'Back Camera')}</option>`).join('');
+    const back=vids.find(d=>/back|rear|environment/i.test(d.label));
+    if(back)sel.value=back.deviceId;
+  }catch{showToast('Camera permission do','error');}
+}
+async function switchCamera(){if(videoStream){stopRecognition();await startRecognition();}}
+
+async function startRecognition(){
+  if(!modelsLoaded)return showToast('Models ready nahi hain','info');
+  const deviceId=document.getElementById('cameraSelect').value;
+  try{
+    videoStream=await navigator.mediaDevices.getUserMedia({video:{deviceId:deviceId?{exact:deviceId}:undefined,width:640,height:480}});
+    const v=document.getElementById('video');v.srcObject=videoStream;await v.play();
+    document.getElementById('startBtn').disabled=true;
+    document.getElementById('stopBtn').disabled=false;
+    document.getElementById('scanLine').classList.add('active');
+    await buildFaceMatcher();
+    recognitionInterval=setInterval(recognizeFaces,900);
+    showToast('📷 Camera shuru!','success');
+  }catch(e){showToast('❌ Camera nahi mila','error');}
+}
+function stopRecognition(){
+  clearInterval(recognitionInterval);
+  if(videoStream){videoStream.getTracks().forEach(t=>t.stop());videoStream=null;}
+  document.getElementById('video').srcObject=null;
+  document.getElementById('startBtn').disabled=false;
+  document.getElementById('stopBtn').disabled=true;
+  document.getElementById('scanLine').classList.remove('active');
+  document.getElementById('resultBanner').className='result-banner';
+  const c=document.getElementById('canvas');c.getContext('2d').clearRect(0,0,c.width,c.height);
+  showToast('⏹ Camera band','info');
+}
+
+async function recognizeFaces(){
+  const video=document.getElementById('video');
+  if(!video.videoWidth)return;
+  const canvas=document.getElementById('canvas');
+  canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+  const dets=await faceapi.detectAllFaces(video,new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:0.5}))
+    .withFaceLandmarks(true).withFaceDescriptors();
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const banner=document.getElementById('resultBanner');
+  if(!dets.length){banner.className='result-banner';return;}
+  const resized=faceapi.resizeResults(dets,{width:canvas.width,height:canvas.height});
+  let topLabel='Unknown';
+  resized.forEach(det=>{
+    const box=det.detection.box;
+    let label='Unknown',color='#ff6584';
+    if(faceMatcher){
+      const match=faceMatcher.findBestMatch(det.descriptor);
+      if(match.label!=='unknown'){label=match.label;color='#00e5a0';speakName(label);}
+    }
+    ctx.strokeStyle=color;ctx.lineWidth=2;
+    ctx.strokeRect(box.x,box.y,box.width,box.height);
+    const tw=ctx.measureText(label).width+16;
+    ctx.fillStyle=color+'cc';ctx.fillRect(box.x,box.y-26,Math.max(box.width,tw),26);
+    ctx.fillStyle='#fff';ctx.font='bold 13px sans-serif';
+    ctx.fillText(label,box.x+6,box.y-8);
+    topLabel=label;
+  });
+  banner.textContent=topLabel==='Unknown'?'❓ Unknown Person':`✅ ${topLabel}`;
+  banner.className=`result-banner show ${topLabel==='Unknown'?'unknown':'known'}`;
+}
+
+function speakName(name){
+  if(!voiceEnabled)return;
+  const now=Date.now();
+  if(name===lastSpoken&&now-lastSpokenTime<4500)return;
+  lastSpoken=name;lastSpokenTime=now;
+  const u=new SpeechSynthesisUtterance(`Yeh hai ${name}`);
+  u.lang='hi-IN';u.rate=0.9;u.pitch=1.1;
+  speechSynthesis.cancel();speechSynthesis.speak(u);
+}
+function toggleVoice(){
+  voiceEnabled=!voiceEnabled;
+  document.getElementById('voiceToggle').classList.toggle('on',voiceEnabled);
+  document.getElementById('voiceLabel').textContent=voiceEnabled?'🔊 Naam Bolega (Voice ON)':'🔇 Voice OFF';
+}
+
+function loadPeopleFromStorage(){
+  const data=localStorage.getItem(DB_KEY);
+  people=data?JSON.parse(data):[];updateDBCount();
+}
+function savePeopleToStorage(){localStorage.setItem(DB_KEY,JSON.stringify(people));updateDBCount();}
+function updateDBCount(){document.getElementById('dbCount').textContent=people.length;}
+
+async function buildFaceMatcher(){
+  if(!modelsLoaded||!people.length){faceMatcher=null;return;}
+  try{
+    const labeled=(await Promise.all(people.map(async p=>{
+      const descs=(await Promise.all(p.images.map(async src=>{
+        try{
+          const img=await faceapi.fetchImage(src);
+          const d=await faceapi.detectSingleFace(img,new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks(true).withFaceDescriptor();
+          return d?d.descriptor:null;
+        }catch{return null;}
+      }))).filter(Boolean);
+      return descs.length?new faceapi.LabeledFaceDescriptors(p.name,descs):null;
+    }))).filter(Boolean);
+    faceMatcher=labeled.length?new faceapi.FaceMatcher(labeled,0.55):null;
+  }catch{faceMatcher=null;}
+}
+
+function previewPhoto(input){
+  if(!input.files.length)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const img=document.getElementById('preview-img');
+    img.src=e.target.result;img.style.display='block';
+    document.getElementById('uploadArea').classList.add('has-image');
+    document.querySelector('#uploadArea .upload-icon').textContent='✅';
+    document.querySelector('#uploadArea .upload-text').innerHTML=`<strong>${input.files.length} photo(s) select ho gayi</strong>`;
+  };
+  reader.readAsDataURL(input.files[0]);
+}
+
+async function addPerson(){
+  const name=document.getElementById('personName').value.trim();
+  const input=document.getElementById('photoInput');
+  if(!name)return showToast('❌ Naam daalo!','error');
+  if(!input.files.length)return showToast('❌ Photo select karo!','error');
+  showToast('⏳ Save ho raha hai...','info');
+  const images=[];
+  for(const file of input.files){
+    await new Promise(res=>{
+      const r=new FileReader();
+      r.onload=e=>{images.push(e.target.result);res();};
+      r.readAsDataURL(file);
+    });
+  }
+  people=people.filter(p=>p.name.toLowerCase()!==name.toLowerCase());
+  people.push({name,images});
+  savePeopleToStorage();await buildFaceMatcher();
+  document.getElementById('personName').value='';
+  document.getElementById('photoInput').value='';
+  document.getElementById('preview-img').style.display='none';
+  document.getElementById('uploadArea').classList.remove('has-image');
+  document.querySelector('#uploadArea .upload-icon').textContent='📁';
+  document.querySelector('#uploadArea .upload-text').innerHTML='Tap karo photo select karne ke liye<br><strong>JPG / PNG</strong> supported';
+  showToast(`✅ ${name} save ho gaya!`,'success');
+}
+
+function renderPeople(){
+  const grid=document.getElementById('peopleGrid');
+  if(!people.length){
+    grid.innerHTML='<div class="empty-state" style="grid-column:1/-1"><div class="empty-icon">👤</div><div class="empty-text">Koi nahi hai<br>Add Person se add karo!</div></div>';
+    return;
+  }
+  grid.innerHTML=people.map((p,i)=>`
+    <div class="person-card">
+      <button class="person-delete" onclick="deletePerson(${i})">✕</button>
+      <img class="person-avatar" src="${p.images[0]}" alt="${p.name}">
+      <div class="person-name">${p.name}</div>
+      <div style="font-size:11px;color:var(--text2);margin-top:4px">${p.images.length} photo${p.images.length>1?'s':''}</div>
+    </div>`).join('');
+}
+function deletePerson(i){
+  const name=people[i].name;people.splice(i,1);
+  savePeopleToStorage();buildFaceMatcher();renderPeople();
+  showToast(`🗑 ${name} delete ho gaya`,'info');
+}
+function clearAll(){
+  if(!people.length)return showToast('Already empty hai','info');
+  if(confirm('Sab log delete kar dein?')){
+    people=[];savePeopleToStorage();buildFaceMatcher();renderPeople();
+    showToast('🗑 Sab delete ho gaya','info');
+  }
+}
+window.addEventListener('load',()=>setTimeout(loadModels,300));
+</script>
+</body>
+</html>
